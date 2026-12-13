@@ -131,4 +131,8 @@ class FakeMember(private val name: String) : Member {
     override fun isDetached(): Boolean {
         TODO("Not yet implemented")
     }
+
+    override fun getBannerId(): String? {
+        TODO("Not yet implemented")
+    }
 }
