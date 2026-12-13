@@ -56,6 +56,8 @@ fun VersionCatalogBuilder.common() {
     bundle("json", listOf("jackson-core", "jackson-datatype", "jackson-kotlin"))
 
     library("findbugs", "com.google.code.findbugs", "jsr305").version("3.0.2")
+
+    library("guava", "com.google.guava", "guava").version("33.8.0-jre")
 }
 
 fun VersionCatalogBuilder.bot() {

@@ -23,8 +23,12 @@ import me.duncte123.skybot.Variables;
 import me.duncte123.skybot.entities.jda.DunctebotGuild;
 import me.duncte123.skybot.objects.command.CommandContext;
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.channel.ChannelType;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
@@ -51,8 +55,49 @@ public class PurgeChannelCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.CHANNEL,
+                "channel",
+                "The text channel to purge",
+                true
+            ).setChannelTypes(ChannelType.TEXT)
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final TextChannel toPurge = event.getOption("channel").getAsChannel().asTextChannel();
+
+        if (!guild.getSelfMember().hasPermission(toPurge, Permission.MANAGE_CHANNEL)) {
+            event.reply("I am missing the `Manage Channel` permission in " + toPurge.getAsMention()
+                    + " (are any permission overrides denying it?)")
+                .queue();
+            return;
+        }
+
+        if (toPurge.equals(event.getChannel())) {
+            event.reply("For security reasons you can not use this command in the channel that you want to purge")
+                .queue();
+            return;
+        }
+
+        event.deferReply().queue();
+
+        toPurge.createCopy()
+            .setPosition(toPurge.getPosition())
+            .queue(
+                (success) -> {
+                    toPurge.delete().queue();
+                    event.getHook()
+                        .editOriginal("Channel has been purged")
+                        .queue();
+                },
+                (error) -> event.getHook()
+                    .editOriginal("Failed to purge the channel")
+                    .queue()
+            );
     }
 
     @Override

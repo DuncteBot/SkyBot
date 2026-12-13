@@ -26,11 +26,16 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
 
 import java.util.List;
+import java.util.Optional;
 
 import static me.duncte123.botcommons.messaging.MessageUtils.sendMsg;
 import static me.duncte123.skybot.utils.ModerationUtils.modLog;
@@ -59,8 +64,57 @@ public class UnbanCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.STRING,
+                "user",
+                "The username, tag or id of the user to unban",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "reason",
+                "The reason for this unban",
+                false
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final String query = event.getOption("user").getAsString();
+        final User mod = event.getUser();
+        final String reasonText = Optional.ofNullable(event.getOption("reason"))
+            .map(OptionMapping::getAsString)
+            .orElse(null);
+
+        guild.retrieveBanList().queue((list) -> {
+            for (final Guild.Ban ban : list) {
+                final User bannedUser = ban.getUser();
+                final String userFormatted = bannedUser.getAsTag();
+
+                if (bannedUser.getName().equalsIgnoreCase(query) || bannedUser.getId().equals(query) ||
+                    userFormatted.equalsIgnoreCase(query)) {
+
+                    String reason = "Unbanned by " + mod.getAsTag();
+
+                    if (reasonText != null) {
+                        reason = mod.getAsTag() + ": " + reasonText;
+                    }
+
+                    guild.unban(bannedUser)
+                        .reason(reason)
+                        .queue();
+
+                    event.reply("User " + userFormatted + " unbanned.").queue();
+                    modLog(mod, bannedUser, "unbanned", reason, null, guild);
+                    return;
+                }
+            }
+
+            event.reply("This user is not banned").queue();
+        });
     }
 
     @Override

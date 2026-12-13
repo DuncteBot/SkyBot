@@ -55,6 +55,7 @@ dependencies {
     implementation(kotlin("scripting-jsr223"))
 
     implementation(libs.sentry)
+    implementation(libs.guava)
     implementation(libs.expiringmap)
     implementation(libs.okhttp)
     implementation(libs.trove)

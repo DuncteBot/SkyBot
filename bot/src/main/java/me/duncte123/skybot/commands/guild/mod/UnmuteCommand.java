@@ -27,11 +27,17 @@ import me.duncte123.skybot.utils.ModerationUtils;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
 import java.util.List;
+import java.util.Optional;
 
 import static me.duncte123.botcommons.messaging.MessageUtils.sendMsg;
 import static me.duncte123.botcommons.messaging.MessageUtils.sendSuccess;
@@ -58,8 +64,72 @@ public class UnmuteCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.USER,
+                "user",
+                "The user to unmute.",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "reason",
+                "The reason for this unmute",
+                false
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final GuildSetting settings = guild.getSettings();
+
+        if (settings.getMuteRoleId() <= 0) {
+            event.reply("No mute/spamrole is currently set. Use `/settings muteRole set:@role` to set one")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        final Role role = guild.getRoleById(settings.getMuteRoleId());
+
+        if (role == null) {
+            event.reply("The current mute role does not exist on this server, please contact your server administrator about this.")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        final Member toMute = event.getOption("user").getAsMember();
+        final Member mod = event.getMember();
+
+        if (!canInteract(mod, toMute, "unmute", event.getChannel())) {
+            return;
+        }
+
+        final Member self = guild.getSelfMember();
+
+        if (!self.canInteract(role)) {
+            event.reply("I cannot unmute this member, is the mute role above mine?")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        final String reason = Optional.ofNullable(event.getOption("reason"))
+            .map(OptionMapping::getAsString)
+            .orElse("");
+
+        final User modUser = mod.getUser();
+
+        guild.removeRoleFromMember(toMute, role)
+            .reason("Unmute by " + String.format("%#s: %s", modUser, reason))
+            .queue(success -> {
+                    ModerationUtils.modLog(modUser, toMute.getUser(), "unmuted", reason, null, guild);
+                    event.reply("User has been unmuted").queue();
+                }
+            );
     }
 
     @Override

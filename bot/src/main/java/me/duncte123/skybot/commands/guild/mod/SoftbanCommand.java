@@ -28,10 +28,15 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static me.duncte123.botcommons.messaging.MessageUtils.sendMsg;
@@ -60,8 +65,48 @@ public class SoftbanCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.USER,
+                "user",
+                "The user that you want to softban.",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "reason",
+                "The reason for this kick",
+                false
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final Member toBanMember = event.getOption("user").getAsMember();
+        final Member moderator = event.getMember();
+
+        if (!canInteract(moderator, toBanMember, "softban", event.getChannel())) {
+            return;
+        }
+
+        final String reason = Optional.ofNullable(event.getOption("reason"))
+            .map(OptionMapping::getAsString)
+            .orElse("No reason given");
+
+        final User modUser = moderator.getUser();
+        final User toBan = toBanMember.getUser();
+
+        guild.ban(toBanMember, 1, TimeUnit.DAYS)
+            .reason("Kicked by: " + String.format("%#s: %s", modUser, reason))
+            .queue(nothing -> {
+                ModerationUtils.modLog(modUser, toBan, "kicked", reason, null, guild);
+                event.reply("User has been kicked").queue();
+                guild.unban(toBan)
+                    .reason("(softban) Kicked by: " + modUser.getAsTag())
+                    .queue();
+            });
     }
 
     @Override
