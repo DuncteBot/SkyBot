@@ -28,6 +28,10 @@ import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
@@ -63,8 +67,78 @@ public class TempBanCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.USER,
+                "user",
+                "The user that you want to ban.",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "duration",
+                "How long the ban lasts, e.g. 1d2h",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "reason",
+                "The reason for this ban",
+                false
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final Member toBanMember = event.getOption("user").getAsMember();
+        final Member moderator = event.getMember();
+
+        if (moderator.equals(toBanMember)) {
+            event.reply("You cannot ban yourself")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        if (!canInteract(moderator, toBanMember, "ban", event.getChannel())) {
+            return;
+        }
+
+        final ParsedDuration duration = getDuration(event.getOption("duration").getAsString(), event);
+
+        if (duration == null) {
+            return;
+        }
+
+        final String reason = Optional.ofNullable(event.getOption("reason"))
+            .map(OptionMapping::getAsString)
+            .orElse("No reason given");
+
+        final String finalUnbanDate = getDatabaseDateFormat(duration);
+        final User modUser = moderator.getUser();
+        final User toBan = toBanMember.getUser();
+
+        guild.ban(toBan, 1, TimeUnit.DAYS)
+            .reason(String.format("%#s: %s", modUser, reason))
+            .queue((ignored) -> {
+                if (duration.getSeconds() > 0) {
+                    variables.getDatabase().createBan(
+                        modUser.getIdLong(),
+                        toBan.getIdLong(),
+                        finalUnbanDate,
+                        guild.getIdLong()
+                    );
+
+                    modLog(modUser, toBan, "banned", reason, duration.toString(), guild);
+                } else {
+                    LOGGER.error("Perm ban code in temp ban ran {}", event.getCommandString());
+                    modLog(modUser, toBan, "banned", reason, null, guild);
+                }
+
+                event.reply("User has been banned").queue();
+            });
     }
 
     @Override
@@ -161,6 +235,46 @@ public class TempBanCommand extends ModBaseCommand {
 
         if (duration.getSeconds() < 30) {
             sendMsg(ctx, "Minimum duration is 30 seconds");
+
+            return null;
+        }
+
+        return duration;
+    }
+
+    @Nullable
+    public static ParsedDuration getDuration(String arg, SlashCommandInteractionEvent event) {
+        Optional<ParsedDuration> optionalDuration;
+
+        try {
+            optionalDuration = DurationParser.parse(arg);
+        }
+        catch (IllegalArgumentException ignored) {
+            optionalDuration = Optional.empty();
+        }
+
+        if (optionalDuration.isEmpty()) {
+            event.reply("Invalid duration syntax, example: `1d2h` (w/d/h/m/s)")
+                .setEphemeral(true)
+                .queue();
+
+            return null;
+        }
+
+        final ParsedDuration duration = optionalDuration.get();
+
+        if (duration.getMilis() == 0) {
+            event.reply("Your specified time is too short or the time syntax is invalid.")
+                .setEphemeral(true)
+                .queue();
+
+            return null;
+        }
+
+        if (duration.getSeconds() < 30) {
+            event.reply("Minimum duration is 30 seconds")
+                .setEphemeral(true)
+                .queue();
 
             return null;
         }

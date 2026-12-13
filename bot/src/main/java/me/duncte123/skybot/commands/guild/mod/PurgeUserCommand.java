@@ -28,12 +28,16 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static me.duncte123.botcommons.messaging.MessageConfigDefaults.DELETE_MESSAGE_AFTER_SECONDS;
@@ -61,8 +65,73 @@ public class PurgeUserCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.USER,
+                "user",
+                "The user whose messages to purge",
+                true
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final User targetUser = event.getOption("user").getAsUser();
+        final GuildMessageChannel channel = event.getChannel().asGuildMessageChannel();
+
+        event.deferReply().queue();
+
+        channel.getIterableHistory()
+            .takeAsync(DEL_COUNT)
+            .thenApplyAsync(
+                (msgs) -> msgs.stream()
+                    .filter((msg) -> msg.getAuthor().equals(targetUser))
+                    .collect(Collectors.toList())
+            )
+            .thenApplyAsync((msgs) -> {
+                final List<CompletableFuture<Void>> futures = channel.purgeMessages(msgs);
+
+                try {
+                    CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).get();
+                }
+                catch (InterruptedException | ExecutionException e) {
+                    Sentry.captureException(e);
+
+                    return -1;
+                }
+
+                return msgs.size();
+            })
+            .exceptionally((thr) -> {
+                String cause = "";
+
+                if (thr.getCause() != null) {
+                    cause = " caused by: " + thr.getCause().getMessage();
+                }
+
+                event.getHook()
+                    .editOriginal("ERROR: " + thr.getMessage() + cause)
+                    .queue();
+
+                return -1;
+            })
+            .whenCompleteAsync((count, thr) -> {
+                if (count < 0) {
+                    return;
+                }
+
+                event.getHook()
+                    .editOriginal("Removed %d messages! (this message will auto delete in 5 seconds)".formatted(count))
+                    .queue();
+
+                event.getHook()
+                    .deleteOriginal()
+                    .queueAfter(5L, TimeUnit.SECONDS);
+
+                modLog(String.format("%d messages by %#s removed in %s by %#s", count, targetUser, channel, event.getUser()), guild);
+            });
     }
 
     @Override

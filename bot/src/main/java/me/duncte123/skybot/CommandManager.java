@@ -710,9 +710,9 @@ public class CommandManager {
 
                 final var guild = new DunctebotGuild(event.getGuild(), variables);
 
-                final String fullCommandName = event.getFullCommandName();
+                /*final String fullCommandName = event.getFullCommandName();
 
-                /*if (fullCommandName.startsWith("music")) {
+                if (fullCommandName.startsWith("music")) {
                     final String musicName = fullCommandName.replace("music", "").trim();
                     final MusicCommand command = (MusicCommand) this.getCommand(musicName);
 

@@ -22,7 +22,6 @@ import me.duncte123.botcommons.BotCommons;
 import me.duncte123.skybot.SkyBot;
 import me.duncte123.skybot.Variables;
 import me.duncte123.skybot.database.DataTimers;
-import me.duncte123.skybot.utils.AirUtils;
 import me.duncte123.skybot.web.WebSocketClient;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.events.GenericEvent;

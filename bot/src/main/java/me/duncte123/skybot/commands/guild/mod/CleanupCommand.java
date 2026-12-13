@@ -32,6 +32,11 @@ import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
+import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
 import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.Request;
 import net.dv8tion.jda.api.requests.RestFuture;
@@ -40,9 +45,11 @@ import org.jetbrains.annotations.NotNull;
 import javax.annotation.Nonnull;
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -85,8 +92,84 @@ public class CleanupCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addSubcommands(
+            new SubcommandData(
+                "run",
+                "Performs a purge in the channel where the command is run"
+            ).addOptions(
+                new OptionData(
+                    OptionType.INTEGER,
+                    "amount",
+                    "The amount of messages to delete (defaults to 5)",
+                    false
+                ).setMinValue(1).setMaxValue(1000),
+                new OptionData(
+                    OptionType.BOOLEAN,
+                    "keep-pinned",
+                    "If this flag is set the messages that are pinned in the channel will be skipped",
+                    false
+                ),
+                new OptionData(
+                    OptionType.BOOLEAN,
+                    "bots-only",
+                    "If this flag is set only messages that are from bots will be deleted",
+                    false
+                )
+            ),
+            new SubcommandData(
+                "cancel",
+                "Cancels the purge running in this channel"
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        if ((getName() + " cancel").equals(event.getFullCommandName())) {
+            final long channelId = event.getChannel().getIdLong();
+
+            if (this.futureMap.containsKey(channelId)) {
+                this.futureMap.get(channelId).cancel(true);
+                event.reply("Purge cancelled").queue();
+            } else {
+                event.reply("There is no purge running in this channel").queue();
+            }
+
+            return;
+        }
+
+        final MessageChannel channel = event.getChannel();
+        final long channelId = channel.getIdLong();
+
+        if (this.futureMap.containsKey(channelId)) {
+            event.reply("This channel is already being cleaned, you can cancel the current purge by running `/cleanup cancel`")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        final int total = Optional.ofNullable(event.getOption("amount"))
+            .map(OptionMapping::getAsInt)
+            .orElse(5);
+        final boolean keepPinned = Optional.ofNullable(event.getOption("keep-pinned"))
+            .map(OptionMapping::getAsBoolean)
+            .orElse(false);
+        final boolean clearBots = Optional.ofNullable(event.getOption("bots-only"))
+            .map(OptionMapping::getAsBoolean)
+            .orElse(false);
+
+        event.deferReply().queue();
+
+        event.getHook()
+            .editOriginal("Deleting messages, this will take a long time")
+            .queue();
+
+        channel.getIterableHistory()
+            .takeAsync(total)
+            .thenApplyAsync((msgs) -> handleMessagesSlash(event, guild, channel, msgs, keepPinned, clearBots))
+            .exceptionally((thr) -> handleExceptionSlash(thr, event))
+            .whenCompleteAsync((count, thr) -> handleCompleteSlash(count, event, guild, channel));
     }
 
     @Override
@@ -171,17 +254,7 @@ public class CleanupCommand extends ModBaseCommand {
 
     private int handleMessages(List<Message> msgs, boolean keepPinned, boolean clearBots, CommandContext ctx) {
         final MessageChannel channel = ctx.getChannel();
-        Stream<Message> msgStream = msgs.stream();
-
-        if (keepPinned) {
-            msgStream = msgStream.filter((msg) -> !msg.isPinned());
-        }
-
-        if (clearBots) {
-            msgStream = msgStream.filter((msg) -> msg.getAuthor().isBot());
-        }
-
-        final List<Message> msgList = msgStream.collect(Collectors.toList());
+        final List<Message> msgList = filterMessages(msgs, keepPinned, clearBots);
         final CompletableFuture<Message> hack = new CompletableFuture<>();
 
         sendMsg(MessageConfig.Builder.fromCtx(ctx)
@@ -190,17 +263,7 @@ public class CleanupCommand extends ModBaseCommand {
             .build());
 
         try {
-            final CompletableFuture<?>[] futures = channel.purgeMessages(msgList)
-                .stream()
-                .peek((f) -> f.handle(this::checkException))
-                .map(this::hackTimeout)
-                .toArray(CompletableFuture[]::new);
-
-            final CompletableFuture<Void> futureStore = CompletableFuture.allOf(futures);
-
-            this.futureMap.put(channel.getIdLong(), futureStore);
-
-            futureStore.get();
+            doPurge(channel, msgList);
         }
         catch (ErrorResponseException e) {
             if (e.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL) {
@@ -226,6 +289,102 @@ public class CleanupCommand extends ModBaseCommand {
         }
 
         return msgList.size();
+    }
+
+    private List<Message> filterMessages(List<Message> msgs, boolean keepPinned, boolean clearBots) {
+        Stream<Message> msgStream = msgs.stream();
+
+        if (keepPinned) {
+            msgStream = msgStream.filter((msg) -> !msg.isPinned());
+        }
+
+        if (clearBots) {
+            msgStream = msgStream.filter((msg) -> msg.getAuthor().isBot());
+        }
+
+        return msgStream.collect(Collectors.toList());
+    }
+
+    private void doPurge(MessageChannel channel, List<Message> msgList)
+            throws ErrorResponseException, CancellationException, InterruptedException, ExecutionException {
+        final CompletableFuture<?>[] futures = channel.purgeMessages(msgList)
+            .stream()
+            .peek((f) -> f.handle(this::checkException))
+            .map(this::hackTimeout)
+            .toArray(CompletableFuture[]::new);
+
+        final CompletableFuture<Void> futureStore = CompletableFuture.allOf(futures);
+
+        this.futureMap.put(channel.getIdLong(), futureStore);
+
+        futureStore.get();
+    }
+
+    private int handleMessagesSlash(SlashCommandInteractionEvent event, DunctebotGuild guild, MessageChannel channel,
+                                    List<Message> msgs, boolean keepPinned, boolean clearBots) {
+        final List<Message> msgList = filterMessages(msgs, keepPinned, clearBots);
+
+        try {
+            doPurge(channel, msgList);
+        }
+        catch (ErrorResponseException e) {
+            if (e.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL) {
+                modLog(String.format("Failed to delete messages in %s, channel was deleted during progress", channel), guild);
+                return -100;
+            }
+
+            Sentry.captureException(e);
+        }
+        catch (CancellationException e) {
+            event.getHook()
+                .deleteOriginal()
+                .queue();
+
+            return -100;
+        }
+        catch (InterruptedException | ExecutionException e) {
+            Sentry.captureException(e);
+        }
+        finally {
+            this.futureMap.remove(channel.getIdLong());
+        }
+
+        return msgList.size();
+    }
+
+    private int handleExceptionSlash(Throwable thr, SlashCommandInteractionEvent event) {
+        String cause = "";
+
+        if (thr.getCause() != null) {
+            cause = " caused by: " + thr.getCause().getMessage();
+        }
+
+        event.getHook()
+            .editOriginal("ERROR: " + thr.getMessage() + cause)
+            .queue();
+
+        return -100;
+    }
+
+    private void handleCompleteSlash(int count, SlashCommandInteractionEvent event, DunctebotGuild guild, MessageChannel channel) {
+        if (count == -100) {
+            return;
+        }
+
+        event.getHook()
+            .editOriginal("Removed %d messages! (this message will auto delete in 5 seconds)".formatted(count))
+            .queue();
+
+        event.getHook()
+            .deleteOriginal()
+            .queueAfter(5L, TimeUnit.SECONDS);
+
+        modLog(String.format(
+            "%d messages removed in %s by %#s",
+            count,
+            channel,
+            event.getUser()
+        ), guild);
     }
 
     private <T> T checkException(T value, Throwable thr) {

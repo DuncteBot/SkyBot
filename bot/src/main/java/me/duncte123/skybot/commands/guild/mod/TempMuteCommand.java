@@ -31,10 +31,15 @@ import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+import net.dv8tion.jda.api.interactions.commands.OptionType;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
 import java.util.List;
+import java.util.Optional;
 
 import static com.dunctebot.models.utils.DateUtils.getDatabaseDateFormat;
 import static me.duncte123.botcommons.messaging.MessageUtils.sendMsg;
@@ -67,8 +72,99 @@ public class TempMuteCommand extends ModBaseCommand {
     }
 
     @Override
+    protected void configureSlashSupport(@NotNull SlashCommandData baseData) {
+        baseData.addOptions(
+            new OptionData(
+                OptionType.USER,
+                "user",
+                "The user to mute.",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "duration",
+                "How long the mute lasts, e.g. 1d2h",
+                true
+            ),
+            new OptionData(
+                OptionType.STRING,
+                "reason",
+                "The reason for this mute",
+                false
+            )
+        );
+    }
+
+    @Override
     public void handleEvent(@NotNull SlashCommandInteractionEvent event, @NotNull DunctebotGuild guild, @NotNull Variables variables) {
-        event.reply("This command does not yet support slash commands").setEphemeral(true).queue();
+        final GuildSetting settings = guild.getSettings();
+
+        if (settings.getMuteRoleId() <= 0) {
+            event.reply("No mute/spamrole is currently set. Use `/settings muteRole set:@role` to set one")
+                .setEphemeral(true)
+                .queue();
+            return;
+        }
+
+        final Member mod = event.getMember();
+        final Member self = guild.getSelfMember();
+        final Member toMute = event.getOption("user").getAsMember();
+        final Role role = guild.getRoleById(settings.getMuteRoleId());
+
+        if (canNotProceed(event, mod, toMute, role, self)) {
+            return;
+        }
+
+        final ParsedDuration duration = getDuration(event.getOption("duration").getAsString(), event);
+
+        if (duration == null) {
+            return;
+        }
+
+        event.deferReply().queue();
+
+        final String reason = Optional.ofNullable(event.getOption("reason"))
+            .map(OptionMapping::getAsString)
+            .orElse("No reason given");
+
+        final User mutee = toMute.getUser();
+        final User modUser = mod.getUser();
+
+        variables.getDatabase().createMute(
+            modUser.getIdLong(),
+            mutee.getIdLong(),
+            mutee.getAsTag(),
+            getDatabaseDateFormat(duration),
+            guild.getIdLong()
+        ).thenAccept((mute) -> {
+            if (mute != null) {
+                final long modId = mute.getModId();
+                final User oldMuteMod = guild.getJDA().getUserById(modId);
+                String modName = "Unknown#0000";
+
+                if (oldMuteMod != null) {
+                    modName = oldMuteMod.getAsTag();
+                }
+
+                event.getHook()
+                    .sendMessage(String.format(
+                        "Previously created muted for %#s removed, mute was created by %s",
+                        mutee,
+                        modName
+                    ))
+                    .queue();
+            }
+        });
+
+        guild.addRoleToMember(toMute, role)
+            .reason("Muted by " + String.format("%#s: %s", modUser, reason))
+            .queue(success -> {
+                    ModerationUtils.modLog(modUser, mutee, "muted", reason, duration.toString(), guild);
+                    event.getHook()
+                        .editOriginal("User has been muted")
+                        .queue();
+                }
+            );
     }
 
     @Override
