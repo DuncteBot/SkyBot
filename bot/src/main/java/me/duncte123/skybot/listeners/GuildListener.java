@@ -19,35 +19,28 @@
 package me.duncte123.skybot.listeners;
 
 import com.dunctebot.models.settings.GuildSetting;
-import fredboat.audio.player.LavalinkManager;
 import gnu.trove.map.TLongLongMap;
 import gnu.trove.map.TLongObjectMap;
-import io.sentry.Sentry;
-import me.duncte123.botcommons.messaging.MessageConfig;
 import me.duncte123.botcommons.text.TextColor;
 import me.duncte123.skybot.Settings;
 import me.duncte123.skybot.Variables;
-import me.duncte123.skybot.audio.GuildMusicManager;
 import me.duncte123.skybot.entities.jda.DunctebotGuild;
-import me.duncte123.skybot.objects.command.MusicCommand;
 import me.duncte123.skybot.utils.GuildSettingsUtils;
 import me.duncte123.skybot.utils.ModerationUtils;
 import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.audit.ActionType;
 import net.dv8tion.jda.api.audit.AuditLogEntry;
-import net.dv8tion.jda.api.entities.*;
-import net.dv8tion.jda.api.entities.channel.*;
-import net.dv8tion.jda.api.entities.channel.middleman.*;
-import net.dv8tion.jda.api.entities.channel.concrete.*;
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel;
 import net.dv8tion.jda.api.events.GenericEvent;
 import net.dv8tion.jda.api.events.guild.*;
 import net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent;
 
 import javax.annotation.Nonnull;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
-
-import static me.duncte123.botcommons.messaging.MessageUtils.sendMsg;
 
 public class GuildListener extends BaseListener {
 
@@ -98,8 +91,6 @@ public class GuildListener extends BaseListener {
 
     private void onGuildLeave(GuildLeaveEvent event) {
         final Guild guild = event.getGuild();
-
-        variables.getAudioUtils().removeMusicManager(guild);
 
         LOGGER.info("{}Leaving guild: {} ({}).{}",
             TextColor.RED,
@@ -167,32 +158,6 @@ public class GuildListener extends BaseListener {
             handleVcAutoRole(guild, member, channelJoined, false);
         } else if (channelLeft != null) {
             handleVcAutoRole(guild, member, channelLeft, true);
-        }
-
-        final LavalinkManager manager = LavalinkManager.INS;
-
-        if (!manager.isConnected(guild)) {
-            return;
-        }
-
-        final AudioChannel connected = manager.getConnectedChannel(guild);
-        final Member self = guild.getSelfMember();
-
-        if (member.equals(self)) {
-            if (channelJoined != null) {
-                if (channelJoined.getType() == ChannelType.STAGE) {
-                    requestToSpeak(guild, self, channelJoined);
-                    return;
-                }
-
-                channelCheckThing(guild, connected);
-            }
-
-            return;
-        }
-
-        if (connected != null && connected.equals(channelLeft)) {
-            channelCheckThing(guild, channelLeft);
         }
     }
 
@@ -285,64 +250,6 @@ public class GuildListener extends BaseListener {
                         .queue();
                 }
             }
-        }
-    }
-
-    private void channelCheckThing(@Nonnull Guild guild, @Nonnull AudioChannel voiceChannel) {
-        this.handlerThread.submit(() -> {
-            try {
-                // Run the disconnecting after timeout so we allow JDA to receive updates
-                final long timeout = GuildSettingsUtils.getGuild(guild.getIdLong(), variables).getLeaveTimeout();
-                TimeUnit.SECONDS.sleep(timeout);
-
-                // Make sure to get the vc from JDA because the guild might now update
-                final VoiceChannel channel = guild.getJDA().getVoiceChannelById(voiceChannel.getIdLong());
-
-                if (channel == null) {
-                    return;
-                }
-
-                if (channel.getMembers().stream().anyMatch(m -> !m.getUser().isBot())) {
-                    return;
-                }
-
-                variables.getAudioUtils().removeMusicManager(guild);
-
-                // Generate the cooldown keys and set the cooldown
-                final String cooldownKey = MusicCommand.KEY_GEN.apply(guild.getId());
-                final int musicCooldown = MusicCommand.MUSIC_COOLDOWN;
-
-                variables.getCommandManager().setCooldown(cooldownKey, musicCooldown);
-
-                if (LavalinkManager.INS.isConnected(guild)) {
-                    LavalinkManager.INS.closeConnection(guild);
-                }
-            }
-            catch (Exception e) {
-                Sentry.captureException(e);
-            }
-        });
-    }
-
-    private void requestToSpeak(Guild guild, Member self, AudioChannel channel) {
-        // JDA handles all the logic for us :)
-        if (self.hasPermission(channel, Permission.REQUEST_TO_SPEAK) ||
-            self.hasPermission(channel, Permission.VOICE_MUTE_OTHERS)) {
-            guild.requestToSpeak();
-        } else {
-            final GuildMusicManager musicManager = this.variables.getAudioUtils().getMusicManager(guild.getIdLong());
-
-            musicManager.getLatestChannel()
-                .ifPresent((textChan) -> sendMsg(
-                    new MessageConfig.Builder()
-                        .setChannel(textChan)
-                        .setMessageFormat(
-                            "In order for stage channels to work properly, I need to be able to request to speak.\n" +
-                                "Alternatively, you could give me the %s permission so I can unmute myself or invite me to speak on this stage.",
-                            Permission.VOICE_MUTE_OTHERS.getName()
-                        )
-                        .build()
-                ));
         }
     }
 }

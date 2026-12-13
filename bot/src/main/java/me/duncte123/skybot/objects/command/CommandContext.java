@@ -29,7 +29,6 @@ import me.duncte123.skybot.objects.api.DuncteApis;
 import me.duncte123.skybot.objects.apis.BlargBot;
 import me.duncte123.skybot.objects.apis.alexflipnote.Alexflipnote;
 import me.duncte123.skybot.objects.config.DunctebotConfig;
-import me.duncte123.skybot.utils.AudioUtils;
 import me.duncte123.skybot.utils.CommandUtils;
 import me.duncte123.skybot.utils.FinderUtils;
 import net.dv8tion.jda.api.entities.Guild;
@@ -100,10 +99,6 @@ public class CommandContext implements ICommandContext {
 
     public Alexflipnote getAlexFlipnote() {
         return this.variables.getAlexflipnote();
-    }
-
-    public AudioUtils getAudioUtils() {
-        return this.variables.getAudioUtils();
     }
 
     public DuncteApis getApis() {

@@ -25,7 +25,6 @@ import me.duncte123.skybot.objects.command.Command
 import me.duncte123.skybot.objects.command.CommandCategory
 import me.duncte123.skybot.objects.command.CommandContext
 import me.duncte123.skybot.utils.AirUtils
-import me.duncte123.skybot.utils.AudioUtils
 import me.duncte123.skybot.utils.CommandUtils.isDev
 import net.dv8tion.jda.api.sharding.ShardManager
 import java.lang.Thread.sleep
@@ -57,7 +56,6 @@ class RestartShardCommand : Command() {
                     MessageUtils.sendMsg(ctx, "All shards will restart in $restartInSec seconds")
                     EventManager.shouldFakeBlock = true
                     EventManager.restartingShard = -1
-                    terminate(-1, shardManager, ctx.audioUtils)
                     thread.execute {
                         sleep(TimeUnit.SECONDS.toMillis(restartInSec))
                         shardManager.restart()
@@ -77,7 +75,6 @@ class RestartShardCommand : Command() {
                     MessageUtils.sendMsg(ctx, "Shard $id will restart in $restartInSec seconds")
                     EventManager.shouldFakeBlock = true
                     EventManager.restartingShard = id
-                    terminate(id, shardManager, ctx.audioUtils)
                     thread.execute {
                         sleep(TimeUnit.SECONDS.toMillis(restartInSec))
                         shardManager.restart(id)
@@ -91,18 +88,6 @@ class RestartShardCommand : Command() {
         } catch (ex: NumberFormatException) {
             MessageUtils.sendError(ctx.message)
             Sentry.captureException(ex)
-        }
-    }
-
-    private fun terminate(shard: Int, shardManager: ShardManager, audioUtils: AudioUtils) {
-        for (jda in shardManager.shardCache) {
-            if (jda.shardInfo.shardId != shard && shard != -1) {
-                continue
-            }
-
-            for (guild in jda.guildCache) {
-                AirUtils.stopMusic(guild.idLong, audioUtils)
-            }
         }
     }
 }

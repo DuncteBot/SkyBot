@@ -24,9 +24,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.natanbc.reliqua.limiter.RateLimiter;
 import com.github.natanbc.reliqua.request.PendingRequest;
 import com.jagrosh.jdautilities.commons.utils.FinderUtil;
-import fredboat.audio.player.LavalinkManager;
-import gnu.trove.map.TLongObjectMap;
-import gnu.trove.map.hash.TLongObjectHashMap;
 import io.sentry.Sentry;
 import me.duncte123.botcommons.StringUtils;
 import me.duncte123.botcommons.messaging.MessageConfig;
@@ -35,7 +32,6 @@ import me.duncte123.botcommons.web.WebUtils;
 import me.duncte123.botcommons.web.requests.JSONRequestBody;
 import me.duncte123.skybot.SkyBot;
 import me.duncte123.skybot.Variables;
-import me.duncte123.skybot.audio.GuildMusicManager;
 import me.duncte123.skybot.database.AbstractDatabase;
 import me.duncte123.skybot.entities.jda.FakeMember;
 import me.duncte123.skybot.objects.FakePendingRequest;
@@ -141,30 +137,6 @@ public class AirUtils {
         }
 
         return builder.toString();
-    }
-
-    public static void stop(AudioUtils audioUtils) {
-        stopMusic(audioUtils);
-
-        LavalinkManager.INS.shutdown();
-    }
-
-    public static void stopMusic(AudioUtils audioUtils) {
-        final TLongObjectMap<GuildMusicManager> temp = new TLongObjectHashMap<>(audioUtils.getMusicManagers());
-
-        for (final long key : temp.keys()) {
-            stopMusic(key, audioUtils);
-        }
-    }
-
-    public static void stopMusic(long guildId, AudioUtils audioUtils) {
-        final GuildMusicManager mng = audioUtils.getMusicManagers().get(guildId);
-
-        if (mng == null) {
-            return;
-        }
-
-        mng.stopAndClear();
     }
 
     @Nullable

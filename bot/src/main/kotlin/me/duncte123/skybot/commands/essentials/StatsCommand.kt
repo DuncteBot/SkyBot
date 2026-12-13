@@ -19,7 +19,6 @@
 package me.duncte123.skybot.commands.essentials
 
 import com.sun.management.OperatingSystemMXBean
-import fredboat.audio.player.LavalinkManager
 import me.duncte123.botcommons.messaging.EmbedUtils
 import me.duncte123.botcommons.messaging.MessageUtils.sendEmbed
 import me.duncte123.botcommons.messaging.MessageUtils.sendMsg
@@ -113,39 +112,7 @@ class StatsCommand : Command() {
     }
 
     private fun sendLavalinkStats(ctx: CommandContext) {
-        val llm = LavalinkManager.INS
-
-        if (!llm.isEnabled) {
-            sendMsg(ctx, "Not enabled")
-            return
-        }
-
-        val availableNodes = llm.lavalink.nodes.filter { it.available }
-
-        val embed = EmbedUtils.getDefaultEmbed()
-            .setFooter("Available nodes: ${availableNodes.size}")
-
-        availableNodes.forEachIndexed { index, node ->
-            val stats = node.stats ?: return@forEachIndexed
-
-            val nodeInfo = node.getNodeInfo().block()!!
-
-            embed.addField(
-                "Node #$index ${node.name} (v${nodeInfo.version.semver}/jvm ${nodeInfo.jvm}/LP ${nodeInfo.lavaplayer})",
-                """**Uptime:** ${AirUtils.getUptime(stats.uptime)}
-                    |**CPU cores:** ${stats.cpu.cores}
-                    |**System Load:** ${stats.cpu.systemLoad}%
-                    |**Used memory:** ${stats.memory.used shr 20}MB
-                    |**Free memory:** ${stats.memory.free shr 20}MB
-                    |**Players:** ${stats.players}
-                    |**Players playing:** ${stats.playingPlayers}
-                    |**Sources:** ${nodeInfo.sourceManagers.joinToString()}
-                """.trimMargin(),
-                true
-            )
-        }
-
-        sendEmbed(ctx, embed)
+        sendMsg(ctx, "No longer a feature")
     }
 
     // This code has been inspired from the oshi uptime method: https://duncte.bot/oGfi

@@ -23,6 +23,8 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel;
 import net.dv8tion.jda.api.requests.restaction.CacheRestAction;
+import net.dv8tion.jda.api.utils.DiscordAssets;
+import net.dv8tion.jda.api.utils.ImageFormat;
 import net.dv8tion.jda.api.utils.MiscUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -88,7 +90,7 @@ public class FakeUser implements User {
     @Nonnull
     @Override
     public String getDefaultAvatarUrl() {
-        return String.format(DEFAULT_AVATAR_URL, getDefaultAvatarId());
+        return DiscordAssets.userDefaultAvatar(ImageFormat.PNG, getDefaultAvatarId()).getUrl();
     }
 
     @Nonnull

@@ -30,7 +30,6 @@ dependencyResolutionManagement {
             common()
             bot()
             database()
-            voice()
             dashboard()
         }
     }
@@ -62,9 +61,6 @@ fun VersionCatalogBuilder.common() {
 fun VersionCatalogBuilder.bot() {
     // time parsing
     // implementation(group = "net.time4j", name = "time4j-base", version = "5.8")
-
-    library("spotify", "se.michaelthelin.spotify", "spotify-web-api-java").version("8.0.0")
-    library("youtube", "com.google.apis", "google-api-services-youtube").version("v3-rev222-1.25.0")
     library("expiringmap", "net.jodah", "expiringmap").version("0.5.9")
 
     library("weebjava", "me.duncte123", "weebJava").version("3.0.1_7")
@@ -77,8 +73,6 @@ fun VersionCatalogBuilder.bot() {
     library("botCommons", "me.duncte123", "botCommons").version("3.2.19")
 
     bundle("featureLibs", listOf("botCommons", "weebjava", "loadingBar", "jagTag", "wolfram-alpha", "duration-parser", "jemoji"))
-
-    library("javaLyrics", "com.github.DuncteBot.java-timed-lyrics", "protocol").version("1.2.0")
 }
 
 fun VersionCatalogBuilder.database() {
@@ -91,11 +85,6 @@ fun VersionCatalogBuilder.database() {
     library("liquibase-slf4j", "com.mattbertolini", "liquibase-slf4j").version("4.1.0") // TODO: make this runtime only
 
     bundle("database", listOf("hikari", "psql", "liquibase", "liquibase-slf4j"))
-}
-
-fun VersionCatalogBuilder.voice() {
-//    library("lavalink-client", "dev.arbjerg", "lavalink-client").version("64f8b44e8164f5873ab107f453b58b1a99a8bc13-SNAPSHOT")
-    library("lavalink-client", "dev.arbjerg", "lavalink-client").version("3.1.0")
 }
 
 fun VersionCatalogBuilder.dashboard() {

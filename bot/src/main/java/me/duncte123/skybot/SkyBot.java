@@ -18,8 +18,6 @@
 
 package me.duncte123.skybot;
 
-import dev.arbjerg.lavalink.libraries.jda.JDAVoiceUpdateListener;
-import fredboat.audio.player.LavalinkManager;
 import me.duncte123.botcommons.messaging.EmbedUtils;
 import me.duncte123.botcommons.messaging.MessageUtils;
 import me.duncte123.botcommons.web.WebUtils;
@@ -109,7 +107,6 @@ public final class SkyBot {
         final LongLongPair commandCount = commandManager.getCommandCount();
 
         logger.info("{} commands with {} aliases loaded.", commandCount.getFirst(), commandCount.getSecond());
-        LavalinkManager.INS.start(config, variables.getAudioUtils());
 
         final var jdaVirtualPool = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -146,13 +143,6 @@ public final class SkyBot {
             .setCallbackPool(jdaVirtualPool, true)
             .setEventPool(jdaVirtualPool, true)
             .setRateLimitElastic(jdaVirtualPool, true);
-
-        // If lavalink is enabled we will hook it into jda
-        if (LavalinkManager.INS.isEnabled()) {
-            builder.setVoiceDispatchInterceptor(
-                new JDAVoiceUpdateListener(LavalinkManager.INS.getLavalink())
-            );
-        }
 
         this.shardManager = builder.build();
 

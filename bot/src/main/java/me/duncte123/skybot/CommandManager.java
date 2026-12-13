@@ -34,12 +34,10 @@ import me.duncte123.skybot.commands.guild.GuildInfoCommand;
 import me.duncte123.skybot.commands.guild.GuildJoinsCommand;
 import me.duncte123.skybot.commands.guild.mod.*;
 import me.duncte123.skybot.commands.guild.owner.CustomCommandCommand;
-import me.duncte123.skybot.commands.guild.owner.ForceDisconnectCommand;
 import me.duncte123.skybot.commands.guild.owner.LockEmoteCommand;
 import me.duncte123.skybot.commands.guild.owner.UnlockEmoteCommand;
 import me.duncte123.skybot.commands.guild.owner.settings.*;
 import me.duncte123.skybot.commands.mod.*;
-import me.duncte123.skybot.commands.music.*;
 import me.duncte123.skybot.commands.uncategorized.*;
 import me.duncte123.skybot.commands.utils.EmoteCommand;
 import me.duncte123.skybot.commands.utils.EnlargeCommand;
@@ -136,7 +134,6 @@ public class CommandManager {
         this.addCommand(new AvatarCommand());
 //        this.addCommand(new B1nzyCommand());
         this.addCommand(new BanCommand());
-        this.addCommand(new BassBoostCommand());
 //        this.addCommand(new BirbCommand());
 //        this.addCommand(new BlackAndWhiteCommand());
         this.addCommand(new BlackListCommand());
@@ -172,8 +169,6 @@ public class CommandManager {
 //        this.addCommand(new FactsCommand());
         this.addCommand(new FakeWordCommand());
 //        this.addCommand(new FlagCommand());
-        this.addCommand(new ForceDisconnectCommand());
-        this.addCommand(new ForceSkip());
         this.addCommand(new GuildInfoCommand());
         this.addCommand(new GuildJoinsCommand());
         this.addCommand(new HackbanCommand());
@@ -185,66 +180,48 @@ public class CommandManager {
         this.addCommand(new IssueCommand());
 //        this.addCommand(new ItsFreeRealEstateCommand());
 //        this.addCommand(new IWantToDieCommand());
-        this.addCommand(new JoinCommand());
 //        this.addCommand(new JokeCommand());
 //        this.addCommand(new JokeoverheadCommand());
         this.addCommand(new KickCommand());
 //        this.addCommand(new KickMeCommand());
 //        this.addCommand(new KittyCommand());
-        this.addCommand(new LeaveCommand());
 //        this.addCommand(new LewdCommand());
 //        this.addCommand(new LewdKitsuneCommand());
 //        this.addCommand(new LewdNekoCommand());
 //        this.addCommand(new LickCommand());
 //        this.addCommand(new LinusCommand());
 //        this.addCommand(new LlamaCommand());
-        this.addCommand(new LoadCommand());
         this.addCommand(new LoadingBarCommand());
         this.addCommand(new LockEmoteCommand());
 //        this.addCommand(new LoveCommand());
-        this.addCommand(new LyricsCommand());
 //        this.addCommand(new MeguminCommand());
 //        this.addCommand(new MemeCommand());
         this.addCommand(new MuteCommand());
         this.addCommand(new MuteRoleCommand());
-        this.addCommand(new NowPlayingCommand());
         this.addCommand(new OldestCommand());
 //        this.addCommand(new OrlyCommand());
 //        this.addCommand(new OwoCommand());
 //        this.addCommand(new PatCommand());
-        this.addCommand(new PauseCommand());
 //        this.addCommand(new PcCheckCommand());
         this.addCommand(new PingCommand());
 //        this.addCommand(new PixelateCommand());
-        this.addCommand(new PlayCommand());
-        this.addCommand(new PlayRawCommand());
 //        this.addCommand(new PornHubCommand());
-        this.addCommand(new PPlayCommand());
 //        this.addCommand(new PronounsCheckCommand());
 //        this.addCommand(new PunchCommand());
         this.addCommand(new PurgeChannelCommand());
         this.addCommand(new PurgeUserCommand());
-        this.addCommand(new QueueCommand());
 //        this.addCommand(new QuoteCommand());
-        this.addCommand(new RadioCommand());
-        this.addCommand(new ReaddCommand());
         this.addCommand(new RemindersCommand());
         this.addCommand(new RemindmeCommand());
-        this.addCommand(new RepeatCommand());
-        this.addCommand(new RepeatQueueCommand());
-        this.addCommand(new RestartCommand());
         this.addCommand(new RestartShardCommand());
 //        this.addCommand(new ReverseCommand());
         this.addCommand(new RoleInfoCommand());
         this.addCommand(new RolesCommand());
 //        this.addCommand(new SaltyCommand());
 //        this.addCommand(new SaturateCommand());
-        this.addCommand(new SaveCommand());
 //        this.addCommand(new ScreenshotCommand());
 //        this.addCommand(new ScrollCommand());
         this.addCommand(new SealCommand());
-        this.addCommand(new SearchCommand());
-        this.addCommand(new SeekCommand());
         this.addCommand(new SetColorCommand());
         this.addCommand(new SetDescriptionCommand());
         this.addCommand(new SetJoinMessageCommand());
@@ -260,12 +237,9 @@ public class CommandManager {
 //        this.addCommand(new ShootCommand());
         this.addCommand(new ShortenCommand());
 //        this.addCommand(new ShrugCommand());
-        this.addCommand(new ShuffleCommand());
-        this.addCommand(new SkipCommand());
         this.addCommand(new SlowModeCommand());
         this.addCommand(new SoftbanCommand());
         this.addCommand(new StatsCommand());
-        this.addCommand(new StopCommand());
         this.addCommand(new SuggestCommand());
 //        this.addCommand(new TagCommand(variables));
         this.addCommand(new TempBanCommand());
@@ -293,7 +267,6 @@ public class CommandManager {
         this.addCommand(new UserinfoCommand());
         this.addCommand(new VcAutoRoleCommand());
         this.addCommand(new VoiceKickCommand());
-        this.addCommand(new VolumeCommand());
 //        this.addCommand(new VoteCommand());
         this.addCommand(new WarnCommand());
         this.addCommand(new WarningsCommand());
@@ -716,17 +689,13 @@ public class CommandManager {
             })
             .toList();*/
 
-        final List<SlashCommandData> commands = this.commands.values()
+
+        return this.commands.values()
             .stream()
             .filter((cmd) -> cmd instanceof SlashSupport)
             .map((cmd) -> (SlashSupport) cmd)
             .map(SlashSupport::getSlashData)
             .collect(Collectors.toList());
-
-        // Manually register some commands
-        commands.add(MusicCommand.getMusicCommandData(this));
-
-        return commands;
     }
 
     public void executeSlashCommand(SlashCommandInteractionEvent event) {
@@ -743,7 +712,7 @@ public class CommandManager {
 
                 final String fullCommandName = event.getFullCommandName();
 
-                if (fullCommandName.startsWith("music")) {
+                /*if (fullCommandName.startsWith("music")) {
                     final String musicName = fullCommandName.replace("music", "").trim();
                     final MusicCommand command = (MusicCommand) this.getCommand(musicName);
 
@@ -752,7 +721,7 @@ public class CommandManager {
                     }
 
                     return;
-                }
+                }*/
 
                 final SlashSupport command = (SlashSupport) this.getCommand(event.getName());
 

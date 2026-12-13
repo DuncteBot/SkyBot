@@ -125,9 +125,6 @@ public class ReadyShutdownListener extends MessageListener {
         this.redis.shutdown();
         LOGGER.info("Redis shutdown");
 
-        AirUtils.stop(this.variables.getAudioUtils());
-        LOGGER.info("Music system shutdown");
-
         // Kill all threads
         SkyBot.SYSTEM_POOL.shutdown();
         LOGGER.info("System pool shutdown");

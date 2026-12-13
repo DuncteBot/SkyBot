@@ -37,7 +37,6 @@ import me.duncte123.skybot.objects.api.DuncteApis;
 import me.duncte123.skybot.objects.apis.BlargBot;
 import me.duncte123.skybot.objects.apis.alexflipnote.Alexflipnote;
 import me.duncte123.skybot.objects.config.DunctebotConfig;
-import me.duncte123.skybot.utils.AudioUtils;
 import me.duncte123.skybot.utils.MapUtils;
 import net.jodah.expiringmap.EntryLoader;
 import net.jodah.expiringmap.ExpirationPolicy;
@@ -61,7 +60,6 @@ public final class Variables {
     private final CommandManager commandManager;
     private final DuncteApis apis;
     private final BlargBot blargBot;
-    private final AudioUtils audioUtils;
     private final Alexflipnote alexflipnote;
     private final WeebApi weebApi;
     private final DunctebotConfig config;
@@ -86,7 +84,6 @@ public final class Variables {
         this.apis = new DuncteApis("Bot " + this.config.discord.token, this.mapper);
         this.commandManager = new CommandManager(this);
         this.blargBot = new BlargBot(this.config.apis.blargbot, this.mapper);
-        this.audioUtils = new AudioUtils(this);
         this.alexflipnote = new Alexflipnote(this.mapper, this.config.apis.alexflipnote);
         this.weebApi = new WeebApiBuilder(TokenType.WOLKETOKENS)
             .setBotInfo("DuncteBot(SkyBot)", Settings.VERSION, "Production")
@@ -147,10 +144,6 @@ public final class Variables {
 
     public JsonMapper getJackson() {
         return this.mapper;
-    }
-
-    public AudioUtils getAudioUtils() {
-        return this.audioUtils;
     }
 
     public DuncteApis getApis() {

@@ -16,11 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import com.github.breadmoirai.githubreleaseplugin.GithubReleaseTask
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import org.apache.tools.ant.filters.ReplaceTokens
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import kotlin.math.min
 
 plugins {
@@ -51,13 +48,7 @@ dependencies {
     implementation(libs.jda) {
         exclude(module = "opus-java")
     }
-    implementation(libs.lavalink.client) {
-        exclude(module = "lavaplayer")
-    }
     implementation(libs.logback.newSlf4j)
-    implementation(libs.spotify)
-    implementation(libs.youtube)
-    implementation(libs.javaLyrics)
     implementation(libs.bundles.featureLibs)
 
     implementation(kotlin("stdlib"))
@@ -74,43 +65,6 @@ dependencies {
 
     pmd("net.sourceforge.pmd:pmd-ant:$pmdVersion")
     pmd("net.sourceforge.pmd:pmd-java:$pmdVersion")
-}
-
-val compileKotlin: KotlinCompile by tasks
-val compileJava: JavaCompile by tasks
-val shadowJar: ShadowJar by tasks
-val githubRelease: GithubReleaseTask by tasks
-val clean: Task by tasks
-val build: Task by tasks
-val jar: Jar by tasks
-
-val printVersion = tasks.register<Task>("printVersion") {
-    println("CI: ${System.getenv("CI")}")
-    println(project.version)
-}
-
-tasks.register<Exec>("botVersion") {
-    executable = "echo"
-    args("v:", numberVersion)
-}
-
-build.apply {
-    dependsOn(printVersion)
-    dependsOn(clean)
-    dependsOn(jar)
-
-    jar.mustRunAfter(clean)
-}
-
-githubRelease.apply {
-    dependsOn(shadowJar)
-}
-
-// TODO: remove, should be done from main build file
-compileKotlin.apply {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_21)
-    }
 }
 
 val sourcesForRelease = tasks.register<Copy>("sourcesForRelease") {
@@ -161,24 +115,59 @@ val generateJavaSources = tasks.register<SourceTask>("generateJavaSources") {
     dependsOn(sourcesForRelease)
 }
 
+tasks {
+    compileKotlin {
+        // TODO: remove, should be done from main build file
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_21)
+        }
+    }
+
+    compileJava {
+        source = generateJavaSources.get().source
+
+        dependsOn(generateJavaSources)
+    }
+
+    build {
+        dependsOn(printVersion)
+        dependsOn(clean)
+        dependsOn(jar)
+
+        jar.get().mustRunAfter(clean)
+    }
+
+    shadowJar {
+        archiveClassifier.set("prod")
+    }
+
+    /*githubRelease {
+
+    }*/
+}
+
+tasks.githubRelease {
+    dependsOn(tasks.shadowJar)
+}
+
+val printVersion = tasks.register<Task>("printVersion") {
+    println("CI: ${System.getenv("CI")}")
+    println(project.version)
+}
+
+tasks.register<Exec>("botVersion") {
+    executable = "echo"
+    args("v:", numberVersion)
+}
+
 tasks.withType<JavaCompile> {
     options.encoding = "UTF-8"
     options.isIncremental = true
     options.compilerArgs = listOf("-Xlint:deprecation", "-Xlint:unchecked")
 }
 
-compileJava.apply {
-    source = generateJavaSources.get().source
-
-    dependsOn(generateJavaSources)
-}
-
 application {
     mainClass.set("me.duncte123.skybot.SkyBot")
-}
-
-shadowJar.apply {
-    archiveClassifier.set("prod")
 }
 
 kotlinter {
@@ -206,7 +195,7 @@ githubRelease {
     repo.set("SkyBot")
     tagName.set("v$numberVersion")
     targetCommitish.set("main")
-    releaseAssets(shadowJar.outputs.files.toList())
+    releaseAssets(tasks.shadowJar.get().outputs.files.toList())
     overwrite.set(false)
     prerelease.set(false)
     dryRun.set(false)
