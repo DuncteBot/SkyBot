@@ -56,6 +56,7 @@ dependencies {
 
     implementation(libs.sentry)
     implementation(libs.guava)
+    implementation(libs.websocket)
     implementation(libs.expiringmap)
     implementation(libs.okhttp)
     implementation(libs.trove)

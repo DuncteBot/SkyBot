@@ -19,7 +19,6 @@
 package me.duncte123.skybot;
 
 import io.sentry.Sentry;
-import me.duncte123.botcommons.text.TextColor;
 import me.duncte123.skybot.commands.mod.DeHoistListener;
 import me.duncte123.skybot.listeners.GuildListener;
 import me.duncte123.skybot.listeners.GuildMemberListener;
@@ -29,6 +28,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.events.GenericEvent;
 import net.dv8tion.jda.api.hooks.EventListener;
 import net.dv8tion.jda.api.hooks.IEventManager;
+import net.jodah.expiringmap.ExpiringMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,16 +36,20 @@ import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static me.duncte123.skybot.utils.AirUtils.setJDAContext;
 
 public class EventManager implements IEventManager {
 
-    public static int restartingShard = -32; // -32 = none, -1 = all, id = id;
-    public static boolean shouldFakeBlock = false;
     private static final Logger LOGGER = LoggerFactory.getLogger(EventManager.class);
+    private static final Map<Integer, Long> RESTARTING_SHARDS = ExpiringMap.<Integer, Long>builder()
+        .expiration(5, TimeUnit.MINUTES)
+        .build();
+
     private final ReactionHandler reactionHandler = new ReactionHandler();
     private final InviteTrackingListener inviteTracker;
     private final List<EventListener> listeners = new ArrayList<>();
@@ -53,6 +57,20 @@ public class EventManager implements IEventManager {
     private final ExecutorService eventExecutor = Executors.newThreadPerTaskExecutor(
         (r) -> Thread.ofVirtual().name("Dunctebot-Event-Thread").unstarted(r)
     );
+
+    public static void markRestarting(int shardId) {
+        RESTARTING_SHARDS.put(shardId, System.currentTimeMillis());
+    }
+
+    public static void markRestartingAll(int totalShards) {
+        for (int shardId = 0; shardId < totalShards; shardId++) {
+            markRestarting(shardId);
+        }
+    }
+
+    public static boolean consumeExpectedShutdown(int shardId) {
+        return RESTARTING_SHARDS.remove(shardId) != null;
+    }
 
     /* package */ EventManager(Variables variables) {
         final GuildMemberListener guildMemberListener = new GuildMemberListener(variables);
@@ -86,16 +104,8 @@ public class EventManager implements IEventManager {
     public void handle(@Nonnull GenericEvent event) {
         final JDA.ShardInfo shardInfo = event.getJDA().getShardInfo();
 
-        if (shouldFakeBlock) {
-            //noinspection ConstantConditions
-            if (shardInfo == null) {
-                LOGGER.warn(TextColor.RED + "Shard booting up (Event {})." + TextColor.RESET, event.getClass().getSimpleName());
-                return;
-            }
-
-            if (restartingShard == -1 || restartingShard == shardInfo.getShardId()) {
-                return;
-            }
+        if (shardInfo != null && RESTARTING_SHARDS.containsKey(shardInfo.getShardId())) {
+            return;
         }
 
         for (final EventListener listener : this.listeners) {

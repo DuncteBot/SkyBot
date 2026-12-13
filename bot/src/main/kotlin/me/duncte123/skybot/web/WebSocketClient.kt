@@ -188,6 +188,7 @@ class WebSocketClient(
 
     override fun onThreadCreated(websocket: WebSocket, threadType: ThreadType, thread: Thread) {
         thread.name = "DuncteBotWS-$threadType"
+        thread.isDaemon = true
     }
 
     fun shutdown() {

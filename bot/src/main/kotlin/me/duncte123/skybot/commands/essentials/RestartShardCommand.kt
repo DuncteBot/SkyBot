@@ -54,14 +54,10 @@ class RestartShardCommand : Command() {
             when (ctx.args.size) {
                 0 -> {
                     MessageUtils.sendMsg(ctx, "All shards will restart in $restartInSec seconds")
-                    EventManager.shouldFakeBlock = true
-                    EventManager.restartingShard = -1
+                    EventManager.markRestartingAll(shardManager.shardsTotal)
                     thread.execute {
                         sleep(TimeUnit.SECONDS.toMillis(restartInSec))
                         shardManager.restart()
-
-                        EventManager.restartingShard = -32
-                        EventManager.shouldFakeBlock = false
                     }
                 }
                 1 -> {
@@ -73,14 +69,10 @@ class RestartShardCommand : Command() {
                     }
 
                     MessageUtils.sendMsg(ctx, "Shard $id will restart in $restartInSec seconds")
-                    EventManager.shouldFakeBlock = true
-                    EventManager.restartingShard = id
+                    EventManager.markRestarting(id)
                     thread.execute {
                         sleep(TimeUnit.SECONDS.toMillis(restartInSec))
                         shardManager.restart(id)
-
-                        EventManager.restartingShard = -32
-                        EventManager.shouldFakeBlock = false
                     }
                 }
                 else -> MessageUtils.sendError(ctx.message)

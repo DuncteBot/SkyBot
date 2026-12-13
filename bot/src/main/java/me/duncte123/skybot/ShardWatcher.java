@@ -85,6 +85,7 @@ public class ShardWatcher implements EventListener {
                if (Settings.AUTO_REBOOT_SHARDS) {
                    logger.warn("{} is down, rebooting it", info);
                    // We need to make sure that there are no useless reboots
+                   EventManager.markRestarting(shardId);
                    shardManager.restart(shardId);
                } else {
                    logger.warn("{} is possibly down", info);
